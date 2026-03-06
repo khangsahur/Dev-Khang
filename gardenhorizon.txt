@@ -1,0 +1,869 @@
+local CollectionService = game:GetService("CollectionService")
+local CoreGui = game:GetService("CoreGui")
+local UIS = game:GetService("UserInputService")
+local LP = game:GetService("Players").LocalPlayer
+local PlayerGui = LP:WaitForChild("PlayerGui")
+local RS = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+-- Cleanup
+if CoreGui:FindFirstChild("GeminiUltimate") then CoreGui.GeminiUltimate:Destroy() end
+
+local ScreenGui = Instance.new("ScreenGui", CoreGui)
+ScreenGui.Name = "GeminiUltimate"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+--- CONFIGURATION ---
+local WhitelistedTools = {"Hoe", "Watering Can", "Tractor", "Seed Bag", "Axe", "Pickaxe", "Shovel"}
+--- UI FACTORY ---
+local function CreateMenu(title, pos, size)
+local Frame = Instance.new("Frame", ScreenGui)
+Frame.Name = title
+Frame.Size = size
+Frame.Position = pos
+Frame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+Frame.BorderSizePixel = 0
+Frame.Active = true
+Frame.ClipsDescendants = true
+Instance.new("UICorner", Frame).CornerRadius = UDim.new(0, 8)
+
+local Header = Instance.new("Frame", Frame)
+Header.Size = UDim2.new(1, 0, 0, 30)
+Header.BackgroundTransparency = 1
+
+local TitleL = Instance.new("TextLabel", Header)
+TitleL.Size = UDim2.new(1, -60, 1, 0)
+TitleL.Position = UDim2.new(0, 10, 0, 0)
+TitleL.Text = title
+TitleL.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleL.BackgroundTransparency = 1
+TitleL.Font = Enum.Font.GothamBold
+TitleL.TextSize = 12
+TitleL.TextXAlignment = Enum.TextXAlignment.Left
+
+local MinBtn = Instance.new("TextButton", Header)
+MinBtn.Size = UDim2.new(0, 25, 0, 20)
+MinBtn.Position = UDim2.new(1, -30, 0, 5)
+MinBtn.Text = "-"
+MinBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+MinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+Instance.new("UICorner", MinBtn)
+
+local Content = Instance.new("ScrollingFrame", Frame)
+Content.Name = "Content"
+Content.Size = UDim2.new(1, -10, 1, -40)
+Content.Position = UDim2.new(0, 5, 0, 35)
+Content.BackgroundTransparency = 1
+Content.ScrollBarThickness = 2
+Content.BorderSizePixel = 0
+
+local minimized = false
+MinBtn.MouseButton1Click:Connect(function()
+minimized = not minimized
+local targetSize = minimized and UDim2.new(0, size.X.Offset, 0, 30) or size
+TweenService:Create(Frame, TweenInfo.new(0.3, Enum.EasingStyle.Quad), {Size = targetSize}):Play()
+MinBtn.Text = minimized and "+" or "-"
+Content.Visible = not minimized
+end)
+
+local dragging, dragStart, startPos
+Header.InputBegan:Connect(function(input)
+if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+dragging = true
+dragStart = input.Position
+startPos = Frame.Position
+input.Changed:Connect(function()
+if input.UserInputState == Enum.UserInputState.End then dragging = false end
+end)
+end
+end)
+UIS.InputChanged:Connect(function(input)
+if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+local delta = input.Position - dragStart
+Frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+end
+end)
+
+return Content
+end
+
+--- UI INSTANCES ---
+local HarvCont = CreateMenu("AUTO-HARVEST", UDim2.new(0.05, 0, 0.1, 0), UDim2.new(0, 150, 0, 80))
+local HBtn = Instance.new("TextButton", HarvCont)
+HBtn.Size = UDim2.new(1, 0, 0, 35)
+HBtn.Text = "AUTO-HARVEST: OFF"
+HBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+HBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+HBtn.Font = Enum.Font.GothamBold
+Instance.new("UICorner", HBtn)
+
+-- Change the 80 to 120 at the end of this line:
+local SellCont = CreateMenu("AUTO-SELL", UDim2.new(0.05, 0, 0.25, 0), UDim2.new(0, 150, 0, 120))
+local SBtn = Instance.new("TextButton", SellCont)
+SBtn.Size = UDim2.new(1, 0, 0, 35)
+SBtn.Text = "AUTO SELL: OFF"
+SBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+SBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+SBtn.Font = Enum.Font.GothamBold
+Instance.new("UICorner", SBtn)
+
+local FullBtn = Instance.new("TextButton", SellCont)
+FullBtn.Size = UDim2.new(1, 0, 0, 35)
+FullBtn.Position = UDim2.new(0, 0, 0, 40) -- Positioned below the first sell button
+FullBtn.Text = "AUTO-SELL (IF MAX INV): OFF"
+FullBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+FullBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+FullBtn.Font = Enum.Font.GothamBold
+Instance.new("UICorner", FullBtn)
+
+local fullDetectActive = false
+FullBtn.MouseButton1Click:Connect(function()
+fullDetectActive = not fullDetectActive
+FullBtn.Text = fullDetectActive and "AUTO-SELL (IF MAX INV): ON" or "AUTO-SELL (IF MAX INV): OFF"
+FullBtn.BackgroundColor3 = fullDetectActive and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(40, 40, 40)
+end)
+
+local SeedCont = CreateMenu("AUTO-BUY", UDim2.new(0.05, 160, 0.1, 0), UDim2.new(0, 180, 0, 320))
+
+-- 1. Make the ScrollingFrame automatically adjust its scrollable area
+SeedCont.AutomaticCanvasSize = Enum.AutomaticSize.Y
+SeedCont.CanvasSize = UDim2.new(0, 0, 0, 0)
+
+local BuyToggle = Instance.new("TextButton", SeedCont)
+BuyToggle.Size = UDim2.new(1, -4, 0, 35) -- Slightly thinner to account for scrollbar
+BuyToggle.Position = UDim2.new(0, 0, 0, 0)
+BuyToggle.Text = "AUTO BUY: OFF"
+BuyToggle.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+BuyToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+BuyToggle.Font = Enum.Font.GothamBold
+Instance.new("UICorner", BuyToggle)
+
+local ListContainer = Instance.new("Frame", SeedCont)
+-- 2. Use AutomaticSize so the frame grows with its children
+ListContainer.AutomaticSize = Enum.AutomaticSize.Y
+ListContainer.Size = UDim2.new(1, 0, 0, 0)
+ListContainer.Position = UDim2.new(0, 0, 0, 40) -- Positioned below the toggle
+ListContainer.BackgroundTransparency = 1
+
+local UIList = Instance.new("UIListLayout", ListContainer)
+UIList.SortOrder = Enum.SortOrder.LayoutOrder
+UIList.Padding = UDim.new(0, 4)
+
+-- 3. Cleanup: Ensure the Canvas updates when items are added
+UIList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+SeedCont.CanvasSize = UDim2.new(0, 0, 0, UIList.AbsoluteContentSize.Y + 45)
+end)
+
+local bypassActive, sellActive, buyOn = false, false, false
+local SelectedSeeds, SeedButtons = {}, {}
+local isBusy = false
+
+HBtn.MouseButton1Click:Connect(function()
+bypassActive = not bypassActive
+HBtn.Text = bypassActive and "AUTO-HARVEST: ON" or "AUTO-HARVEST: OFF"
+HBtn.BackgroundColor3 = bypassActive and Color3.fromRGB(180, 50, 50) or Color3.fromRGB(40, 40, 40)
+end)
+
+SBtn.MouseButton1Click:Connect(function()
+sellActive = not sellActive
+SBtn.Text = sellActive and "SELL: ON" or "SELL: OFF"
+SBtn.BackgroundColor3 = sellActive and Color3.fromRGB(50, 180, 50) or Color3.fromRGB(40, 40, 40)
+end)
+
+-- Buy Toggle Button
+BuyToggle.MouseButton1Click:Connect(function()
+buyOn = not buyOn
+BuyToggle.Text = buyOn and "BUYING..." or "AUTO BUY: OFF"
+BuyToggle.BackgroundColor3 = buyOn and Color3.fromRGB(50, 100, 180) or Color3.fromRGB(40, 40, 40)
+
+-- If turning off, return to previous position immediately
+if not buyOn and _G.IsAtShop and _G.PreShopPos then
+hrp.CFrame = _G.PreShopPos
+_G.PreShopPos = nil
+_G.IsAtShop = false
+_G.ActiveThreads = 0
+end
+
+-- If turning on, attempt to buy any selected seeds immediately
+if buyOn then
+for sName, selected in pairs(SelectedSeeds) do
+if selected and SeedButtons[sName] then
+local stock = tonumber(SeedButtons[sName].Text:match("%d+")) or 0
+if stock > 0 then
+-- Trigger auto-buy for that seed
+local stockLabel = nil
+-- Find the stock label from the shop UI
+local shop = PlayerGui:FindFirstChild("SeedShop")
+if shop then
+local scroll = shop:FindFirstChild("ScrollingFrame", true)
+if scroll then
+for _, item in pairs(scroll:GetChildren()) do
+local main = item:FindFirstChild("MainInfo")
+if main then
+local nameL = main:FindFirstChild("SeedName")
+local stockL = main:FindFirstChild("StockText")
+if nameL and stockL and nameL.Text == sName then
+stockLabel = stockL
+break
+end
+end
+end
+end
+end
+if stockLabel then
+-- Fire auto-buy
+task.spawn(function()
+_G["Buying"..sName] = nil -- reset in case
+-- Call your AutoBuySeed function
+AutoBuySeed(sName, stockLabel)
+end)
+end
+end
+end
+end
+end
+end)
+
+--- LOGIC HELPERS ---
+local function HasSellableItems()
+local found = false
+local function scan(container)
+for _, item in ipairs(container:GetChildren()) do
+if item:IsA("Tool") and not table.find(WhitelistedTools, item.Name) then
+found = true; break
+end
+end
+end
+scan(LP.Backpack)
+if not found and LP.Character then scan(LP.Character) end
+return found
+end
+
+local function IsInventoryFull()
+for _, v in ipairs(PlayerGui:GetDescendants()) do
+if v:IsA("TextLabel") and v.Visible and v.Text:find("inventory is full") then
+return true
+end
+end
+return false
+end
+
+local function GetShopCFrame(name)
+local target = workspace:FindFirstChild("MapPhysical")
+and workspace.MapPhysical:FindFirstChild("Shops")
+and workspace.MapPhysical.Shops:FindFirstChild(name)
+return target and target:GetPivot()
+end
+
+local VisualsCont = CreateMenu("VISUALS", UDim2.new(0.05, 160, 0.55, 0), UDim2.new(0, 180, 0, 120))
+
+local CurrencyInput = Instance.new("TextBox", VisualsCont)
+CurrencyInput.Size = UDim2.new(1, -10, 0, 30)
+CurrencyInput.PlaceholderText = "Enter Shillings Amount..."
+CurrencyInput.Text = ""
+CurrencyInput.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+CurrencyInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+CurrencyInput.Font = Enum.Font.Gotham
+Instance.new("UICorner", CurrencyInput)
+
+local ChangeBtn = Instance.new("TextButton", VisualsCont)
+ChangeBtn.Size = UDim2.new(1, -10, 0, 35)
+ChangeBtn.Position = UDim2.new(0, 0, 0, 35)
+ChangeBtn.Text = "CHANGE CURRENCY"
+ChangeBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+ChangeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ChangeBtn.Font = Enum.Font.GothamBold
+Instance.new("UICorner", ChangeBtn)
+
+--- [REWRITTEN VISUALS LOGIC - MULTI-CHANGE SUPPORT] ---
+local FakeAmount = 0
+local ControllerPath = RS:WaitForChild("Economy"):WaitForChild("CurrencyController")
+local CurrencyController = require(ControllerPath)
+
+-- 1. THE REFRESH FUNCTION
+-- This can be called as many times as you want to change the number
+local function RefreshVisuals(val)
+local moneyStr = tostring(val)
+
+-- Update via the Game Module
+if CurrencyController and CurrencyController.UpdateValue then
+pcall(function()
+CurrencyController:UpdateValue(val)
+end)
+end
+
+-- Update via UI Brute Force (Targets the actual TextLabels)
+local guiObjects = PlayerGui:GetDescendants()
+for i = 1, #guiObjects do
+local v = guiObjects[i]
+if v:IsA("TextLabel") then
+-- Searches for labels that likely hold the money display
+if v.Name:lower():find("shilling") or v.Name:lower():find("money") or v.Name:lower():find("balance") then
+v.Text = moneyStr
+end
+end
+end
+end
+
+-- 2. THE BUTTON (ALLOWS UNLIMITED CHANGES)
+ChangeBtn.MouseButton1Click:Connect(function()
+-- Clean the text: Remove letters, commas, and dollar signs
+local cleanInput = CurrencyInput.Text:gsub("%D", "")
+local numInput = tonumber(cleanInput)
+
+if numInput then
+FakeAmount = numInput
+RefreshVisuals(FakeAmount) -- Apply new number immediately
+
+ChangeBtn.Text = "UPDATED TO: " .. FakeAmount
+ChangeBtn.BackgroundColor3 = Color3.fromRGB(0, 180, 50)
+task.wait(1)
+ChangeBtn.Text = "CHANGE CURRENCY"
+ChangeBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+else
+ChangeBtn.Text = "ENTER A NUMBER!"
+task.wait(1)
+ChangeBtn.Text = "CHANGE CURRENCY"
+end
+end)
+
+-- 3. THE PERSISTENCE LOOP
+-- This ensures that if the game tries to reset your money to '0',
+-- it gets forced back to your FakeAmount every half-second.
+task.spawn(function()
+while true do
+task.wait(0.5)
+if FakeAmount > 0 then
+RefreshVisuals(FakeAmount)
+end
+end
+end)
+
+-- 4. THE MODULE HOOK (INTERCEPTOR)
+-- This catches the game's own scripts when they try to call UpdateValue
+if CurrencyController then
+local oldUpdate = CurrencyController.UpdateValue
+CurrencyController.UpdateValue = function(self, newValue)
+-- If we have a fake amount set, ignore the server's 'newValue'
+local finalValue = (FakeAmount > 0) and FakeAmount or newValue
+return oldUpdate(self, finalValue)
+end
+end
+
+
+-- 1. Create the UI Menu
+local PlantCont = CreateMenu("AUTO-PLANT", UDim2.new(0.05, 350, 0.1, 0), UDim2.new(0, 180, 0, 150))
+PlantCont.CanvasSize = UDim2.new(0, 0, 0, 0)
+PlantCont.AutomaticCanvasSize = Enum.AutomaticSize.Y
+
+local PBtn = Instance.new("TextButton", PlantCont)
+PBtn.Size = UDim2.new(1, 0, 0, 35)
+PBtn.Text = "AUTO-PLANT: OFF"
+PBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+PBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+PBtn.Font = Enum.Font.GothamBold
+Instance.new("UICorner", PBtn)
+
+-- Tool Dropdown Label
+local ToolLabel = Instance.new("TextLabel", PlantCont)
+ToolLabel.Size = UDim2.new(1, 0, 0, 20)
+ToolLabel.Position = UDim2.new(0, 0, 0, 40)
+ToolLabel.Text = "SELECT SEEDS"
+ToolLabel.BackgroundTransparency = 1
+ToolLabel.TextColor3 = Color3.fromRGB(150, 150, 150)
+ToolLabel.Font = Enum.Font.Gotham
+ToolLabel.TextSize = 10
+
+-- Container for Tool Buttons
+local ToolList = Instance.new("Frame", PlantCont)
+ToolList.Size = UDim2.new(1, 0, 0, 0)
+ToolList.Position = UDim2.new(0, 0, 0, 65)
+ToolList.BackgroundTransparency = 1
+ToolList.AutomaticSize = Enum.AutomaticSize.Y
+
+local ToolLayout = Instance.new("UIListLayout", ToolList)
+ToolLayout.Padding = UDim.new(0, 3)
+
+local plantActive = false
+local selectedToolName = nil
+
+-- Function to Refresh Tool List
+local function RefreshSeedList()
+for _, child in ipairs(ToolList:GetChildren()) do
+if child:IsA("TextButton") then child:Destroy() end
+end
+local items = LP.Backpack:GetChildren()
+if LP.Character then
+for _, v in ipairs(LP.Character:GetChildren()) do table.insert(items, v) end
+end
+for _, tool in ipairs(items) do
+if tool:IsA("Tool") and tool.Name:find("Seed") then
+local tb = Instance.new("TextButton", ToolList)
+tb.Size = UDim2.new(1, 0, 0, 25)
+tb.Text = tool.Name:gsub("x%d+", ""):match("^%s*(.-)%s*$")
+tb.BackgroundColor3 = (selectedToolName == tool.Name) and Color3.fromRGB(50, 100, 180) or Color3.fromRGB(30, 30, 30)
+tb.TextColor3 = Color3.fromRGB(255, 255, 255)
+tb.Font = Enum.Font.Gotham; tb.TextSize = 11
+Instance.new("UICorner", tb)
+tb.Activated:Connect(function()
+selectedToolName = tool.Name
+RefreshSeedList()
+end)
+end
+end
+end
+
+-- Refresh list loop
+task.spawn(function() while true do RefreshSeedList(); task.wait(3) end end)
+
+-- TOGGLE WITH UNEQUIP LOGIC
+PBtn.MouseButton1Click:Connect(function()
+plantActive = not plantActive
+if plantActive then
+PBtn.Text = "PLANTING: ON"
+PBtn.BackgroundColor3 = Color3.fromRGB(40, 150, 40)
+else
+PBtn.Text = "AUTO-PLANT: OFF"
+PBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+
+-- UNEQUIP LOGIC: If we turned it off, put the seed away
+local char = LP.Character
+local hum = char and char:FindFirstChild("Humanoid")
+if hum then
+hum:UnequipTools() -- Cleanly puts all tools in backpack
+end
+end
+end)
+
+-- 1. Create the Fun Menu
+local FunCont = CreateMenu("FUN", UDim2.new(0.05, 540, 0.1, 0), UDim2.new(0, 160, 0, 160))
+
+local AFKBtn = Instance.new("TextButton", FunCont)
+AFKBtn.Size = UDim2.new(1, 0, 0, 35)
+AFKBtn.Text = "AFK MODE: OFF"
+AFKBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+AFKBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+AFKBtn.Font = Enum.Font.GothamBold
+Instance.new("UICorner", AFKBtn)
+
+-- 2. Message Textbox
+local AFKInput = Instance.new("TextBox", FunCont)
+AFKInput.Size = UDim2.new(1, 0, 0, 30)
+AFKInput.Position = UDim2.new(0, 0, 0, 40)
+AFKInput.PlaceholderText = "Enter Custom Text..."
+AFKInput.Text = "[AFK]"
+AFKInput.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+AFKInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+AFKInput.Font = Enum.Font.Gotham
+AFKInput.TextSize = 12
+Instance.new("UICorner", AFKInput)
+
+-- 3. Hex Color Textbox
+local ColorInput = Instance.new("TextBox", FunCont)
+ColorInput.Size = UDim2.new(1, 0, 0, 30)
+ColorInput.Position = UDim2.new(0, 0, 0, 75)
+ColorInput.PlaceholderText = "Hex Color (e.g. #FFFFFF)"
+ColorInput.Text = "#FFFFFF"
+ColorInput.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+ColorInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+ColorInput.Font = Enum.Font.Code
+ColorInput.TextSize = 12
+Instance.new("UICorner", ColorInput)
+
+local afkActive = false
+
+-- Helper: Convert Hex String to Color3 (Strips spaces and handles errors)
+local function GetColorFromHex(hex)
+-- Clean the string: remove spaces and the '#' symbol
+local cleanHex = hex:gsub("%s+", ""):gsub("#", "")
+
+local success, result = pcall(function()
+return Color3.fromHex(cleanHex)
+end)
+
+-- Return the color if successful, otherwise return White
+return success and result or Color3.new(1, 1, 1)
+end
+
+-- Update function for the physical Tag
+local function UpdatePhysicalTag()
+-- DEFAULT RESET LOGIC: If empty, set back to defaults
+if AFKInput.Text == "" or AFKInput.Text:match("^%s*$") then
+AFKInput.Text = "[AFK]"
+end
+
+if ColorInput.Text == "" or ColorInput.Text:match("^%s*$") then
+ColorInput.Text = "#FFFFFF"
+end
+
+local char = LP.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+if hrp then
+local tag = hrp:FindFirstChild("AFK_TAG")
+if tag then
+local label = tag:FindFirstChild("TextLabel")
+if label then
+label.RichText = true
+label.Text = "<i>" .. AFKInput.Text .. "</i>"
+-- Apply cleaned color
+label.TextColor3 = GetColorFromHex(ColorInput.Text)
+end
+end
+end
+end
+
+-- FocusLost Listeners
+AFKInput.FocusLost:Connect(function()
+UpdatePhysicalTag()
+end)
+
+ColorInput.FocusLost:Connect(function()
+UpdatePhysicalTag()
+end)
+
+-- Button Logic
+AFKBtn.MouseButton1Click:Connect(function()
+afkActive = not afkActive
+AFKBtn.Text = afkActive and "AFK MODE: ON" or "AFK MODE: OFF"
+AFKBtn.BackgroundColor3 = afkActive and Color3.fromRGB(180, 100, 50) or Color3.fromRGB(40, 40, 40)
+
+RS.RemoteEvents.AFK:FireServer(afkActive)
+
+if afkActive then
+UpdatePhysicalTag()
+end
+end)
+
+-- Persistence Loop
+task.spawn(function()
+while true do
+task.wait(1)
+if afkActive then
+local char = LP.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+local tag = hrp and hrp:FindFirstChild("AFK_TAG")
+
+if not tag then
+RS.RemoteEvents.AFK:FireServer(true)
+task.wait(0.2)
+UpdatePhysicalTag()
+else
+UpdatePhysicalTag()
+end
+end
+end
+end)
+
+--- 2. ULTRA-FAST PLANTING LOGIC ---
+task.spawn(function()
+while true do
+task.wait()
+if plantActive then
+local char = LP.Character
+local hum = char and char:FindFirstChild("Humanoid")
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+
+-- AUTO-EQUIP LOGIC (Only if active)
+if selectedToolName and char then
+local toolInHand = char:FindFirstChild(selectedToolName)
+if not toolInHand then
+local toolInBag = LP.Backpack:FindFirstChild(selectedToolName)
+if toolInBag and hum then
+hum:EquipTool(toolInBag)
+end
+end
+end
+
+local heldTool = char and char:FindFirstChildOfClass("Tool")
+if heldTool and hrp then
+local rawName = heldTool.Name
+local cleanName = rawName:gsub("x%d+", ""):gsub("Seed", ""):match("^%s*(.-)%s*$")
+
+task.spawn(function()
+local args = {
+[1] = cleanName,
+[2] = hrp.Position
+}
+RS.RemoteEvents.PlantSeed:InvokeServer(unpack(args))
+end)
+end
+end
+end
+end)
+
+local UIS = game:GetService("UserInputService")
+local CollectionService = game:GetService("CollectionService")
+local LP = game:GetService("Players").LocalPlayer
+local PlayerGui = LP:WaitForChild("PlayerGui")
+local RS = game:GetService("ReplicatedStorage")
+local GuiService = game:GetService("GuiService")
+
+-- Reliable Mobile Detection
+local isMobile = UIS.TouchEnabled
+local isBusy = false
+
+--- MAIN LOOP ---
+task.spawn(function()
+while true do
+-- Platform Specific Timing: PC is uncapped (task.wait()), Mobile is 0.05
+if isMobile then
+task.wait(0.05)
+else
+task.wait()
+end
+
+local char = LP.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+if not hrp or isBusy then continue end
+
+-- 1. ULTRA-FAST HARVEST (SEPARATED LOGIC)
+if bypassActive then
+if not isMobile then
+-----------------------------------------
+-- PC SPECIFIC HARVEST (MAX SPEED) --
+-----------------------------------------
+for _, p in ipairs(CollectionService:GetTagged("HarvestPrompt")) do
+if p:IsA("ProximityPrompt") and p.Enabled then
+p.HoldDuration = 0
+p.MaxActivationDistance = 9e9
+task.spawn(function()
+-- Your PC specific trigger
+p:InputHoldBegin()
+task.wait()
+p:InputHoldEnd()
+end)
+end
+end
+else
+-----------------------------------------
+-- MOBILE SPECIFIC HARVEST (SNIPER) --
+-----------------------------------------
+-- Method A: Proximity Override (Mobile Version)
+for _, p in ipairs(CollectionService:GetTagged("HarvestPrompt")) do
+if p:IsA("ProximityPrompt") then
+p.MaxActivationDistance = 1e9
+p.HoldDuration = 0
+task.spawn(function()
+if fireproximityprompt then
+fireproximityprompt(p)
+else
+p:InputHoldBegin()
+p:InputHoldEnd()
+end
+end)
+end
+end
+
+-- Method B: UI Sniper (Mobile Only - Prevents lag on PC)
+local playerWidgets = PlayerGui:GetDescendants()
+for i = 1, #playerWidgets do
+local btn = playerWidgets[i]
+if (btn:IsA("ImageButton") or btn:IsA("TextButton")) and btn.Visible then
+if btn.Name:lower():find("harvest") then
+task.spawn(function()
+GuiService.SelectedObject = btn
+local events = {"Activated", "MouseButton1Click", "MouseButton1Down"}
+for _, eventName in ipairs(events) do
+local connections = getconnections(btn[eventName])
+for j = 1, #connections do
+connections[j]:Fire()
+end
+end
+GuiService.SelectedObject = nil
+end)
+end
+end
+end
+end
+end
+
+-- 2. AUTO-SELL LOGIC
+local needsToSell = (sellActive and HasSellableItems())
+if not needsToSell and fullDetectActive then
+for _, v in ipairs(PlayerGui:GetDescendants()) do
+if v:IsA("TextLabel") and v.Visible and v.Text:lower():find("inventory is full") then
+needsToSell = true
+v.Visible = false
+break
+end
+end
+end
+
+if needsToSell and not isBusy then
+isBusy = true
+local sellCF = GetShopCFrame("Sell Stand")
+if sellCF then
+local oldPos = hrp.CFrame
+hrp.CFrame = sellCF
+-- TP Delay adjustment
+task.wait(isMobile and 0.3 or 0.1)
+RS.RemoteEvents.SellItems:InvokeServer("SellAll")
+task.wait(0.1)
+hrp.CFrame = oldPos
+end
+isBusy = false
+end
+
+-- ULTRA-FAST BUYER (AUTO-SHOP & RETURN)
+
+local shop = PlayerGui:FindFirstChild("SeedShop")
+if shop then
+local scroll = shop:FindFirstChild("ScrollingFrame", true)
+if scroll then
+local layout = scroll:FindFirstChildOfClass("UIListLayout")
+if layout then layout.SortOrder = Enum.SortOrder.LayoutOrder end
+
+-- Sync Variables
+_G.ActiveThreads = _G.ActiveThreads or 0
+_G.PreShopPos = _G.PreShopPos or nil
+_G.IsAtShop = _G.IsAtShop or false
+SeedButtons = SeedButtons or {}
+SelectedSeeds = SelectedSeeds or {}
+
+-- EMERGENCY RETURN
+if not buyOn and _G.IsAtShop and _G.PreShopPos then
+hrp.CFrame = _G.PreShopPos
+_G.PreShopPos = nil
+_G.IsAtShop = false
+_G.ActiveThreads = 0
+end
+
+-- Function: Setup / update seed button
+local function SetupSeedButton(sName, sVal)
+local b = SeedButtons[sName]
+if not b then
+b = Instance.new("TextButton", ListContainer)
+b.Size = UDim2.new(1, -10, 0, isMobile and 45 or 30)
+b.Font = Enum.Font.GothamBold
+b.TextSize = isMobile and 14 or 12
+b.TextColor3 = Color3.fromRGB(255, 255, 255)
+Instance.new("UICorner", b)
+b.Activated:Connect(function()
+SelectedSeeds[sName] = not SelectedSeeds[sName]
+-- Update styling immediately when selected/deselected
+SetupSeedButton(sName, sVal)
+end)
+SeedButtons[sName] = b
+end
+
+-- Dynamic Styling
+if sVal <= 0 then
+b.Text = sName .. " [OUT]"
+b.BackgroundColor3 = SelectedSeeds[sName] and Color3.fromRGB(130, 80, 20) or Color3.fromRGB(150, 0, 0)
+b.BackgroundTransparency = 0.2
+b.LayoutOrder = 100
+else
+b.Text = sName .. " ("..sVal..")"
+b.BackgroundTransparency = 0
+b.LayoutOrder = 1
+b.BackgroundColor3 = SelectedSeeds[sName] and Color3.fromRGB(40, 150, 40) or Color3.fromRGB(25, 25, 25)
+end
+end
+
+-- Function: Auto-buy loop for a seed (Ultra-Fast)
+local function AutoBuySeed(sName, stockLabel)
+if not SelectedSeeds[sName] or _G["Buying"..sName] then return end
+_G["Buying"..sName] = true
+
+task.spawn(function()
+_G.ActiveThreads = _G.ActiveThreads + 1
+
+while SelectedSeeds[sName] do
+local stock = tonumber(stockLabel.Text:match("%d+")) or 0
+
+if buyOn and stock > 0 then
+-- Teleport to shop only once
+if not _G.IsAtShop then
+local shopCF = GetShopCFrame("Seed Shop")
+if shopCF then
+_G.PreShopPos = hrp.CFrame
+_G.IsAtShop = true
+hrp.CFrame = shopCF
+task.wait(0.05) -- faster teleport
+end
+end
+
+-- Ultra-fast buy loop
+while buyOn and SelectedSeeds[sName] and stock > 0 do
+pcall(function()
+RS.RemoteEvents.PurchaseShopItem:InvokeServer("SeedShop", sName)
+end)
+task.wait(0.01) -- turbo speed
+stock = tonumber(stockLabel.Text:match("%d+")) or 0
+end
+end
+
+-- Auto-return if no stock left
+if _G.IsAtShop then
+local anyRemaining = false
+for seedName, selected in pairs(SelectedSeeds) do
+if selected and SeedButtons[seedName] then
+local s = tonumber(SeedButtons[seedName].Text:match("%d+")) or 0
+if s > 0 then
+anyRemaining = true
+break
+end
+end
+end
+
+if not anyRemaining and _G.PreShopPos then
+hrp.CFrame = _G.PreShopPos
+_G.PreShopPos = nil
+_G.IsAtShop = false
+end
+end
+
+task.wait(0.3) -- frequently check stock for ultra-fast response
+end
+
+-- Cleanup thread
+_G["Buying"..sName] = nil
+_G.ActiveThreads = _G.ActiveThreads - 1
+end)
+end
+
+-- Function: Process a seed item
+local function ProcessSeed(item)
+local main = item:FindFirstChild("MainInfo")
+if not main then return end
+local displayL = main:FindFirstChild("SeedName")
+local stockL = main:FindFirstChild("StockText")
+if not displayL or not stockL then return end
+
+local sName = displayL.Text
+local sVal = tonumber(stockL.Text:match("%d+")) or 0
+
+-- Setup the button initially
+SetupSeedButton(sName, sVal)
+
+-- Only spawn one persistent auto-buy thread per seed
+if not _G["Buying"..sName] then
+AutoBuySeed(sName, stockL)
+end
+
+-- Listen for stock changes dynamically
+stockL:GetPropertyChangedSignal("Text"):Connect(function()
+local newStock = tonumber(stockL.Text:match("%d+")) or 0
+SetupSeedButton(sName, newStock)
+-- No need to spawn a new AutoBuySeed, the persistent thread will handle it
+end)
+end
+
+-- Initial loop for existing seeds
+for _, item in pairs(scroll:GetChildren()) do
+ProcessSeed(item)
+end
+
+-- Detect new seeds added dynamically
+scroll.ChildAdded:Connect(function(item)
+ProcessSeed(item)
+end)
+end
+end
+-- Update Canvas Height
+if SeedCont and UIList then
+SeedCont.CanvasSize = UDim2.new(0, 0, 0, UIList.AbsoluteContentSize.Y + 10)
+end
+end
+end)
